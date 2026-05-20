@@ -56,6 +56,27 @@ https://ctrlcccv.github.io/psd2html-service/
 npm run build
 ```
 
+## 테스트
+
+샘플 PSD를 코드로 생성하고 파싱 결과를 확인합니다.
+
+```bash
+npm run create-sample
+npm run test:parse
+```
+
+브라우저에서 실제 업로드, 파싱, 레이어 트리, 텍스트 목록, JSON 미리보기, 선택 범위 다운로드를 검증합니다.
+
+```bash
+npm run test:e2e
+```
+
+Playwright 브라우저가 없는 환경에서는 최초 1회 아래 명령이 필요할 수 있습니다.
+
+```bash
+npx playwright install chromium
+```
+
 ## 사용법
 
 1. PSD 또는 PSB 파일을 업로드 영역에 드래그하거나 `파일 선택` 버튼으로 선택합니다.

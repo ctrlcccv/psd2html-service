@@ -139,7 +139,14 @@ function inferLayerType(layer: Layer): LayerType {
   if (layer.text?.text) return 'text';
   if (layer.vectorFill || layer.vectorStroke || layer.vectorMask) return 'shape';
   if (layer.canvas || layer.imageData || layer.placedLayer) return 'image';
+  if (hasDrawableBounds(layer)) return 'image';
   return 'unknown';
+}
+
+function hasDrawableBounds(layer: Layer) {
+  const width = safeNumber(layer.right, safeNumber(layer.left)) - safeNumber(layer.left);
+  const height = safeNumber(layer.bottom, safeNumber(layer.top)) - safeNumber(layer.top);
+  return width > 0 && height > 0;
 }
 
 function extractBounds(layer: Layer): Bounds {
