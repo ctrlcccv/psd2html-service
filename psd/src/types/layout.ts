@@ -68,6 +68,12 @@ export interface TextLayerSummary {
 
 export interface LayoutJson {
   version: '1.0.0';
+  scope?: {
+    mode: 'full' | 'selected';
+    selectedLayerId?: string;
+    selectedLayerPath?: string;
+    selectedLayerName?: string;
+  };
   source: {
     fileName: string;
     fileSize: number;

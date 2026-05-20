@@ -246,6 +246,48 @@ h1 {
   grid-column: 1 / -1;
 }
 
+.json-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.segmented-control {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #ced9d8;
+  border-radius: 8px;
+  padding: 3px;
+  background: #f8fbfa;
+}
+
+.segmented-control button {
+  min-height: 32px;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 10px;
+  background: transparent;
+  color: #51636a;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.segmented-control button.is-active {
+  background: #18343d;
+  color: #ffffff;
+}
+
+.json-scope-note {
+  overflow: hidden;
+  margin: -4px 0 12px;
+  color: #52646b;
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .layer-tree,
 .text-layer-list,
 .layer-details,
@@ -447,6 +489,12 @@ h1 {
 
   .header-actions {
     flex-wrap: wrap;
+  }
+
+  .json-title,
+  .json-actions {
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .document-grid {

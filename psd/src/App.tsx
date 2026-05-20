@@ -6,12 +6,15 @@ import { TextLayerList } from './components/TextLayerList';
 import { UploadPanel } from './components/UploadPanel';
 import { mockLayout } from './data/mockLayout';
 import { flattenLayoutLayers, parsePsdLayout } from './lib/psdParser';
-import type { LayoutJson, LayoutLayer } from './types/layout';
+import type { LayoutJson, LayoutLayer, TextLayerSummary } from './types/layout';
+
+type JsonScopeMode = 'full' | 'selected';
 
 function App() {
   const [file, setFile] = useState<File | null>(null);
   const [layout, setLayout] = useState<LayoutJson | null>(null);
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
+  const [jsonScopeMode, setJsonScopeMode] = useState<JsonScopeMode>('full');
   const [isParsing, setIsParsing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const jsonRef = useRef<HTMLPreElement>(null);
@@ -21,7 +24,11 @@ function App() {
     () => layers.find((layer) => layer.id === selectedLayerId) ?? layers[0] ?? null,
     [layers, selectedLayerId],
   );
-  const jsonPreview = useMemo(() => (layout ? JSON.stringify(layout, null, 2) : ''), [layout]);
+  const jsonPayload = useMemo(
+    () => (layout ? createJsonPayload(layout, jsonScopeMode, selectedLayer) : null),
+    [layout, jsonScopeMode, selectedLayer],
+  );
+  const jsonPreview = useMemo(() => (jsonPayload ? JSON.stringify(jsonPayload, null, 2) : ''), [jsonPayload]);
 
   async function analyzeFile() {
     if (!file) {
@@ -40,9 +47,11 @@ function App() {
       });
       setLayout(parsed);
       setSelectedLayerId(parsed.layers[0]?.id ?? null);
+      setJsonScopeMode('full');
     } catch (caught) {
       setLayout(null);
       setSelectedLayerId(null);
+      setJsonScopeMode('full');
       setError(getFriendlyError(caught));
     } finally {
       setIsParsing(false);
@@ -53,16 +62,17 @@ function App() {
     setFile(null);
     setLayout(mockLayout);
     setSelectedLayerId(mockLayout.layers[0]?.id ?? null);
+    setJsonScopeMode('full');
     setError(null);
   }
 
   function downloadJson() {
-    if (!layout) return;
-    const blob = new Blob([JSON.stringify(layout, null, 2)], { type: 'application/json;charset=utf-8' });
+    if (!layout || !jsonPayload) return;
+    const blob = new Blob([JSON.stringify(jsonPayload, null, 2)], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `${layout.source.fileName.replace(/\.(psd|psb)$/i, '') || 'layout'}.layout.json`;
+    anchor.download = getDownloadFileName(layout, jsonScopeMode, selectedLayer);
     anchor.click();
     URL.revokeObjectURL(url);
   }
@@ -147,12 +157,36 @@ function App() {
 
         <section className="panel json-panel">
           <div className="panel-title json-title">
-            <span>layout.json 미리보기</span>
-            <button className="icon-text-button" type="button" onClick={downloadJson} disabled={!layout}>
-              <Download size={17} aria-hidden="true" />
-              다운로드
-            </button>
+            <span>{jsonScopeMode === 'selected' ? '선택 영역 layout.json 미리보기' : '전체 layout.json 미리보기'}</span>
+            <div className="json-actions">
+              <div className="segmented-control" aria-label="JSON 다운로드 범위">
+                <button
+                  className={jsonScopeMode === 'full' ? 'is-active' : ''}
+                  type="button"
+                  onClick={() => setJsonScopeMode('full')}
+                >
+                  전체
+                </button>
+                <button
+                  className={jsonScopeMode === 'selected' ? 'is-active' : ''}
+                  type="button"
+                  onClick={() => setJsonScopeMode('selected')}
+                  disabled={!selectedLayer}
+                >
+                  선택 부분
+                </button>
+              </div>
+              <button className="icon-text-button" type="button" onClick={downloadJson} disabled={!layout}>
+                <Download size={17} aria-hidden="true" />
+                {jsonScopeMode === 'selected' ? '선택 다운로드' : '전체 다운로드'}
+              </button>
+            </div>
           </div>
+          {layout && jsonScopeMode === 'selected' && selectedLayer && (
+            <div className="json-scope-note" title={selectedLayer.path}>
+              선택 범위: {selectedLayer.path}
+            </div>
+          )}
           {layout ? (
             <pre ref={jsonRef} className="json-preview">
               {jsonPreview}
@@ -182,6 +216,69 @@ function getFriendlyError(error: unknown) {
     message,
     'PSB 대용량 문서, 손상된 파일, 일부 Photoshop 전용 기능은 브라우저 파서에서 제한될 수 있습니다.',
   ].join(' ');
+}
+
+function createJsonPayload(layout: LayoutJson, scopeMode: JsonScopeMode, selectedLayer: LayoutLayer | null): LayoutJson {
+  if (scopeMode === 'full' || !selectedLayer) {
+    return {
+      ...layout,
+      scope: {
+        mode: 'full',
+      },
+    };
+  }
+
+  const scopedLayers = [selectedLayer];
+  const flattened = flattenLayoutLayers(scopedLayers);
+
+  return {
+    ...layout,
+    scope: {
+      mode: 'selected',
+      selectedLayerId: selectedLayer.id,
+      selectedLayerPath: selectedLayer.path,
+      selectedLayerName: selectedLayer.name,
+    },
+    layers: scopedLayers,
+    textLayers: flattened
+      .filter((layer): layer is LayoutLayer & { textContent: string } => layer.type === 'text' && Boolean(layer.textContent))
+      .map(toTextLayerSummary),
+    stats: {
+      totalLayers: flattened.length,
+      groupLayers: flattened.filter((layer) => layer.type === 'group').length,
+      textLayers: flattened.filter((layer) => layer.type === 'text').length,
+      imageLayers: flattened.filter((layer) => layer.type === 'image').length,
+      shapeLayers: flattened.filter((layer) => layer.type === 'shape').length,
+      hiddenLayers: flattened.filter((layer) => !layer.visible).length,
+    },
+  };
+}
+
+function toTextLayerSummary(layer: LayoutLayer & { textContent: string }): TextLayerSummary {
+  return {
+    id: layer.id,
+    path: layer.path,
+    name: layer.name,
+    textContent: layer.textContent,
+    fontSize: layer.fontSize,
+    fontFamily: layer.fontFamily,
+    color: layer.color,
+    bounds: layer.bounds,
+    semanticRole: layer.semanticRole,
+  };
+}
+
+function getDownloadFileName(layout: LayoutJson, scopeMode: JsonScopeMode, selectedLayer: LayoutLayer | null) {
+  const baseName = layout.source.fileName.replace(/\.(psd|psb)$/i, '') || 'layout';
+  if (scopeMode === 'selected' && selectedLayer) {
+    return `${baseName}.${slugify(selectedLayer.name || selectedLayer.id)}.layout.json`;
+  }
+  return `${baseName}.layout.json`;
+}
+
+function slugify(value: string) {
+  const slug = value.trim().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '');
+  return slug || 'selected';
 }
 
 export default App;
